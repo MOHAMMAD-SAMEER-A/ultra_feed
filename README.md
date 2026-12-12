@@ -33,8 +33,10 @@ Run both SQL migrations in your Supabase SQL Editor in order:
 1. `supabase/migrations/001_initial_schema.sql`
 2. `supabase/migrations/002_pgvector_and_ingestion.sql`
 
-### 3. Automated Cron Schedule
-`vercel.json` schedules `/api/ingest/cron` every **15 minutes** (`*/15 * * * *`). Set `CRON_SECRET` in your environment variables to secure cron invocations in production.
+### 3. Automated Cron Schedule (Netlify & Vercel)
+- **Netlify**: Configured via `netlify.toml` and `netlify/functions/ingest-cron.mts` (runs every 15 minutes `*/15 * * * *`).
+- **Vercel**: Configured via `vercel.json` (`*/15 * * * *`).
+- Set `CRON_SECRET` in your deployment environment variables to secure cron invocations.
 
 ### 4. Production Verification
 ```bash

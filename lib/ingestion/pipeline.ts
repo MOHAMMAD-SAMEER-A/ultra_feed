@@ -60,12 +60,15 @@ async function executePipeline(maxItemsToPublish: number): Promise<{
       const scoreB = (b.primary.scoreHint || 6) + b.sources.length * 1.5 + boost(b.primary.sourceType);
       return scoreB - scoreA;
     })
-    .slice(0, Math.min(clusters.length, Math.max(maxItemsToPublish * 2, 12)));
+    .slice(0, Math.min(clusters.length, Math.max(maxItemsToPublish + 3, 8)));
 
-  // Stage 4: Jina Reader clean Markdown + LLM Extraction in bounded concurrency
+  // Stage 4: Jina Reader clean Markdown (when snippet is short) + LLM Extraction
   const extractedResults = await Promise.allSettled(
     rankedClusters.map(async (cluster) => {
-      const markdown = await fetchCleanMarkdownViaJina(cluster.primary.url, 3200);
+      const needsFullMarkdown = cluster.primary.rawSnippet.trim().length < 180;
+      const markdown = needsFullMarkdown
+        ? await fetchCleanMarkdownViaJina(cluster.primary.url, 1800)
+        : null;
       const structured = await extractStructuredIntelligence(cluster, markdown);
       return { cluster, structured };
     })

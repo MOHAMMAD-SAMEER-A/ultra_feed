@@ -155,7 +155,7 @@ export default function TitanPulseDashboard() {
         if (disposed) return;
         attempts += 1;
         if (attempts > 5) {
-          setConnectionState('offline');
+          setConnectionState(isSupabaseConfigured ? 'live' : 'offline');
           return;
         }
         const delay = Math.min(1000 * 2 ** (attempts - 1), 15000);
