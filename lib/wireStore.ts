@@ -3,6 +3,7 @@ import path from 'node:path';
 import { CeoLaunch, StartupValuation, IngestionRunStats } from './types';
 import { INITIAL_CEO_LAUNCHES, INITIAL_STARTUP_VALUATIONS } from './initialData';
 import { supabase, isSupabaseConfigured } from './supabase';
+import { parseTacticalPlaybook } from './format';
 
 type WireEvent =
   | { type: 'BREAKING_DROP'; drop: CeoLaunch }
@@ -180,6 +181,37 @@ export function ensureWarmWireAndPolling(runPipelineFn: () => Promise<unknown>):
   }
 }
 
+function normalizeValuationRow(row: Record<string, unknown>): StartupValuation {
+  const playbook = parseTacticalPlaybook(row.tactical_playbook);
+
+  const fp = (row.founder_profile && typeof row.founder_profile === 'object'
+    ? row.founder_profile
+    : {}) as StartupValuation['founder_profile'];
+
+  return {
+    id: String(row.id),
+    startup_name: String(row.startup_name || 'Startup'),
+    sector: String(row.sector || 'Technology'),
+    region: (row.region as StartupValuation['region']) || 'Global',
+    city_hub: row.city_hub ? String(row.city_hub) : undefined,
+    stage: String(row.stage || 'Seed'),
+    valuation_usd: Number(row.valuation_usd || 0),
+    amount_raised_usd: Number(row.amount_raised_usd || 0),
+    implied_multiple: row.implied_multiple ? String(row.implied_multiple) : undefined,
+    lead_investors: Array.isArray(row.lead_investors) ? row.lead_investors.map(String) : [],
+    founder_profile: {
+      founder_name: fp.founder_name || 'Founder',
+      age_bracket: fp.age_bracket || 'Active',
+      background: fp.background || '',
+      alma_mater: fp.alma_mater,
+      prior_role: fp.prior_role,
+    },
+    tactical_playbook: playbook,
+    source_url: row.source_url ? String(row.source_url) : undefined,
+    updated_at: String(row.updated_at || new Date().toISOString()),
+  };
+}
+
 export async function hydrateWireFromDatabase(): Promise<{
   launches: CeoLaunch[];
   valuations: StartupValuation[];
@@ -191,7 +223,9 @@ export async function hydrateWireFromDatabase(): Promise<{
       const [{ data: dbLaunches }, { data: dbValuations }] = await Promise.all([
         supabase
           .from('ceo_launches')
-          .select('*')
+          .select(
+            'id, executive_name, company_name, headline, breakthrough_summary, key_specs, market_impact, source_url, is_breaking, published_at, created_at, category, region, importance_score, tldr_bullets, source_urls, cluster_size, canonical_url, verified_source, read_time_seconds, valuation_metrics'
+          )
           .order('published_at', { ascending: false })
           .limit(30),
         supabase
@@ -211,7 +245,7 @@ export async function hydrateWireFromDatabase(): Promise<{
       }
 
       if (Array.isArray(dbValuations) && dbValuations.length > 0) {
-        const mergedVals = [...(dbValuations as StartupValuation[])];
+        const mergedVals = dbValuations.map((r) => normalizeValuationRow(r as Record<string, unknown>));
         const ids = new Set(mergedVals.map((v) => v.id));
         for (const item of state.valuations) {
           if (!ids.has(item.id)) mergedVals.push(item);

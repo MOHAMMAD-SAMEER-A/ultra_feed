@@ -284,20 +284,29 @@ async function fetchXExecutiveSignals(): Promise<RawIngestedItem[]> {
   const cleanBase = nitterBase.trim().replace(/\/$/, '');
   const results = await Promise.allSettled(
     handles.slice(0, 6).map(async (handle) => {
-      const res = await fetchWithTimeout(`${cleanBase}/${handle}/rss`);
+      // Support both RSSHub (/twitter/user/:handle) and Nitter (/:handle/rss)
+      let res = await fetchWithTimeout(`${cleanBase}/twitter/user/${handle}`);
+      if (!res.ok) {
+        res = await fetchWithTimeout(`${cleanBase}/${handle}/rss`);
+      }
       if (!res.ok) return [];
       const xml = await res.text();
-      return parseRssOrAtom(xml, 3).map<RawIngestedItem>((entry) => ({
-        title: `@${handle}: ${entry.title}`,
-        url: entry.link,
-        canonicalUrl: canonicalizeUrl(entry.link),
-        sourceName: `X @${handle}`,
-        sourceType: 'x_social',
-        publishedAt: entry.publishedAt,
-        rawSnippet: entry.summary,
-        author: `@${handle}`,
-        scoreHint: 8,
-      }));
+      return parseRssOrAtom(xml, 5)
+        .filter((entry) => {
+          const text = `${entry.title} ${entry.summary}`;
+          return isRelevantSignal(text) || entry.title.trim().length >= 55;
+        })
+        .map<RawIngestedItem>((entry) => ({
+          title: `@${handle}: ${entry.title}`,
+          url: entry.link,
+          canonicalUrl: canonicalizeUrl(entry.link),
+          sourceName: `X @${handle}`,
+          sourceType: 'x_social',
+          publishedAt: entry.publishedAt,
+          rawSnippet: entry.summary || entry.title,
+          author: `@${handle}`,
+          scoreHint: 9,
+        }));
     })
   );
 

@@ -1,7 +1,28 @@
+import { TacticalPlaybook } from './types';
+
 /**
  * Shared presentation helpers used across the terminal UI.
  * Kept framework-free so both client and server renders agree on output.
  */
+
+/** Safely normalizes tactical_playbook whether stored as JSONB object or JSON string. */
+export function parseTacticalPlaybook(raw: unknown): TacticalPlaybook | undefined {
+  if (!raw) return undefined;
+  if (typeof raw === 'object' && Array.isArray((raw as TacticalPlaybook).tech_stack)) {
+    return raw as TacticalPlaybook;
+  }
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && Array.isArray(parsed.tech_stack)) {
+        return parsed as TacticalPlaybook;
+      }
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
 
 /** Formats USD amounts into compact institutional notation ($1.85B / $340M). */
 export function formatCurrency(amount?: number | null): string {

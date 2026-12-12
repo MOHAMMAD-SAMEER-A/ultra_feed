@@ -53,8 +53,22 @@ export async function GET() {
   const xMode = isConfiguredEnv(process.env.X_BEARER_TOKEN)
     ? 'x_api_v2'
     : isConfiguredEnv(process.env.NITTER_BRIDGE_URL)
-      ? 'nitter_bridge'
+      ? 'rsshub_or_nitter_bridge'
       : 'not_configured';
+
+  let xBridgeReachable = false;
+  if (xMode === 'rsshub_or_nitter_bridge' && process.env.NITTER_BRIDGE_URL) {
+    try {
+      const base = process.env.NITTER_BRIDGE_URL.trim().replace(/\/$/, '');
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 1800);
+      const r = await fetch(base, { signal: controller.signal, cache: 'no-store' });
+      clearTimeout(t);
+      xBridgeReachable = r.ok;
+    } catch {
+      xBridgeReachable = false;
+    }
+  }
 
   return Response.json({
     ok: true,
@@ -69,6 +83,7 @@ export async function GET() {
     xTwitter: {
       configured: xMode !== 'not_configured',
       mode: xMode,
+      bridgeReachable: xBridgeReachable,
     },
     connectorsConfigured: {
       guardian: isConfiguredEnv(process.env.GUARDIAN_API_KEY),

@@ -142,41 +142,62 @@ async function executePipeline(maxItemsToPublish: number): Promise<{
 
     if (supabaseAdmin) {
       try {
-        const { data: inserted } = await supabaseAdmin
-          .from('ceo_launches')
-          .upsert(
-            {
-              executive_name: launchRecord.executive_name,
-              company_name: launchRecord.company_name,
-              headline: launchRecord.headline,
-              breakthrough_summary: launchRecord.breakthrough_summary,
-              key_specs: launchRecord.key_specs,
-              market_impact: launchRecord.market_impact,
-              source_url: launchRecord.source_url,
-              canonical_url: launchRecord.canonical_url,
-              is_breaking: launchRecord.is_breaking,
-              published_at: launchRecord.published_at,
-              verified_source: launchRecord.verified_source,
-              read_time_seconds: launchRecord.read_time_seconds,
-              category: launchRecord.category,
-              region: launchRecord.region,
-              importance_score: launchRecord.importance_score,
-              tldr_bullets: launchRecord.tldr_bullets,
+        const dbPayload = {
+          executive_name: launchRecord.executive_name,
+          company_name: launchRecord.company_name,
+          headline: launchRecord.headline,
+          breakthrough_summary: launchRecord.breakthrough_summary,
+          key_specs: launchRecord.key_specs,
+          market_impact: launchRecord.market_impact,
+          source_url: launchRecord.source_url,
+          canonical_url: launchRecord.canonical_url,
+          is_breaking: launchRecord.is_breaking,
+          published_at: launchRecord.published_at,
+          verified_source: launchRecord.verified_source,
+          read_time_seconds: launchRecord.read_time_seconds,
+          category: launchRecord.category,
+          region: launchRecord.region,
+          importance_score: launchRecord.importance_score,
+          tldr_bullets: launchRecord.tldr_bullets,
+          source_urls: launchRecord.source_urls,
+          cluster_size: launchRecord.cluster_size,
+          valuation_metrics: launchRecord.valuation_metrics ?? null,
+          embedding: cluster.embedding.length === 768 ? JSON.stringify(cluster.embedding) : null,
+        };
+
+        const { data: existingLaunch } = launchRecord.canonical_url
+          ? await supabaseAdmin
+              .from('ceo_launches')
+              .select('id')
+              .eq('canonical_url', launchRecord.canonical_url)
+              .maybeSingle()
+          : { data: null };
+
+        if (existingLaunch?.id) {
+          await supabaseAdmin
+            .from('ceo_launches')
+            .update({
               source_urls: launchRecord.source_urls,
               cluster_size: launchRecord.cluster_size,
-              valuation_metrics: launchRecord.valuation_metrics ?? null,
-              embedding: cluster.embedding,
-            },
-            { onConflict: 'canonical_url' }
-          )
-          .select('id')
-          .single();
+              tldr_bullets: launchRecord.tldr_bullets,
+            })
+            .eq('id', existingLaunch.id);
+          launchRecord.id = existingLaunch.id;
+        } else {
+          const { data: inserted, error: insertErr } = await supabaseAdmin
+            .from('ceo_launches')
+            .insert(dbPayload)
+            .select('id')
+            .single();
 
-        if (inserted?.id) {
-          launchRecord.id = inserted.id;
+          if (insertErr) {
+            console.warn('Supabase ceo_launches insert warning:', insertErr.message);
+          } else if (inserted?.id) {
+            launchRecord.id = inserted.id;
+          }
         }
-      } catch {
-        // Still broadcast to live wire
+      } catch (e) {
+        console.warn('Supabase persistence skipped:', e);
       }
     }
 

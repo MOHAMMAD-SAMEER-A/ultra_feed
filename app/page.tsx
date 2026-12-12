@@ -5,7 +5,7 @@ import { BookmarkCheck, BookmarkX, Radio } from 'lucide-react';
 import { CeoLaunch, StartupValuation, IngestionRunStats, VaultFolder } from '@/lib/types';
 import { INITIAL_CEO_LAUNCHES, INITIAL_STARTUP_VALUATIONS } from '@/lib/initialData';
 import { useVault } from '@/lib/useVault';
-import { truncate } from '@/lib/format';
+import { truncate, parseTacticalPlaybook } from '@/lib/format';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { ExecutiveTopBar } from '@/components/ExecutiveTopBar';
 import { HeroLaunchpad } from '@/components/HeroLaunchpad';
@@ -193,8 +193,13 @@ export default function TitanPulseDashboard() {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'startup_valuations' },
         (payload) => {
-          const updatedVal = payload.new as StartupValuation;
-          if (!updatedVal?.id) return;
+          const raw = payload.new as Record<string, unknown>;
+          if (!raw?.id) return;
+          const updatedVal: StartupValuation = {
+            ...(raw as unknown as StartupValuation),
+            tactical_playbook: parseTacticalPlaybook(raw.tactical_playbook),
+            lead_investors: Array.isArray(raw.lead_investors) ? raw.lead_investors.map(String) : [],
+          };
           setValuations((prev) => {
             const exists = prev.some((v) => v.id === updatedVal.id);
             if (exists) return prev.map((v) => (v.id === updatedVal.id ? updatedVal : v));
